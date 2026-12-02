@@ -1,0 +1,42 @@
+
+# Python virtual environment
+.venv/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# IDE settings
+.vscode/
+.idea/
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# Logs and temporary files
+*.log
+.pytest_cache/
+
+# Streamlit
+.streamlit/secrets.toml
+
+# Large experimental models
+models/random_forest_experiment_b.joblib
+models/random_forest_pipeline.joblib
+
+# Python virtual environment
+.venv/
+
+models/tuned_gradient_boosting_experiment_b.joblib
