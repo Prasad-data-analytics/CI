@@ -6,6 +6,20 @@ import streamlit as st
 import pandas as pd
 import numpy as np
 from src.services.evaluation_service import evaluate_predictions
+from src.agents.data_analysis_agent import DataAnalysisAgent
+
+from src.services.analytics_service import (
+    get_emissions_by_category,
+    get_top_emitters,
+    get_emissions_summary,
+    get_monthly_emissions
+)
+
+from src.services.chart_service import (
+    create_bar_chart,
+    create_line_chart,
+    create_pie_chart
+)
 # --------------------------------------------------
 # 1. PROJECT CONFIGURATION
 # --------------------------------------------------
@@ -129,8 +143,14 @@ if page == "Dashboard":
             st.divider()
 
             # Interactive categorical analysis
-            st.subheader("Categorical Emissions Analysis")
+            
+            # ==========================================
+            # REUSABLE ANALYTICS AND INTERACTIVE CHARTS
+            # ==========================================
 
+            st.subheader("Interactive Emissions Analysis")
+
+            # Select analysis category
             categorical_columns = [
                 "plant",
                 "department",
@@ -149,104 +169,162 @@ if page == "Dashboard":
 
             if available_categories:
 
-                col1, col2 = st.columns(2)
+                col1, col2, col3 = st.columns(3)
 
                 with col1:
-
                     selected_category = st.selectbox(
-                        "Select Category",
+                        "Analysis Category",
                         available_categories
                     )
 
                 with col2:
-
                     selected_metric = st.selectbox(
-                        "Emissions Calculation",
+                        "Analysis Metric",
                         [
                             "Total Emissions",
                             "Average Emissions"
                         ]
                     )
 
-                grouped = results.groupby(
-                    selected_category,
-                    dropna=False
-                )[emission_column]
+                with col3:
+                    chart_options = (
+                        ["Bar", "Pie"]
+                        if selected_metric == "Total Emissions"
+                        else ["Bar"]
+                    )
 
-                if selected_metric == "Total Emissions":
-                    chart_data = grouped.sum()
-                else:
-                    chart_data = grouped.mean()
+                    selected_chart = st.selectbox(
+                        "Chart Type",
+                        chart_options
+                    )
 
-                chart_data = chart_data.sort_values(
-                    ascending=False
+                # Calculate using analytics service
+                category_data = get_emissions_by_category(
+                    results,
+                    selected_category
                 )
+
+                if selected_metric == "Average Emissions":
+                    y_column = "average_emissions"
+                else:
+                    y_column = "total_emissions"
 
                 st.write(
                     f"{selected_metric} by "
                     f"{selected_category.replace('_', ' ').title()}"
                 )
 
-                st.bar_chart(
-                    chart_data,
-                    horizontal=True
+                # Generate chart using chart service
+                if selected_chart == "Bar":
+
+                    fig = create_bar_chart(
+                        category_data,
+                        x_column=selected_category,
+                        y_column=y_column,
+                        title=f"{selected_metric} by {selected_category.title()}"
+                    )
+
+                else:
+
+                    fig = create_pie_chart(
+                        category_data,
+                        names_column=selected_category,
+                        values_column=y_column,
+                        title=f"Emissions Contribution by {selected_category.title()}"
+                    )
+
+                st.plotly_chart(
+                    fig,
+                    use_container_width=True
+                )
+
+                # Display exact calculated values
+                st.subheader("Detailed Analytics")
+
+                st.dataframe(
+                    category_data,
+                    use_container_width=True
+                )
+
+                # Top emitting categories
+                st.subheader("Top Five Emitting Categories")
+
+                top_categories = get_top_emitters(
+                    results,
+                    category_column=selected_category,
+                    top_n=5
                 )
 
                 st.dataframe(
-                    chart_data.rename(
-                        "Emissions (kgCO2e)"
-                    ).reset_index(),
+                    top_categories,
                     use_container_width=True
                 )
 
             st.divider()
 
-            # Multiple categorical charts
-            st.subheader("Emissions by Manufacturing Dimensions")
+            # ==========================================
+            # MONTHLY EMISSIONS ANALYSIS
+            # ==========================================
 
-            chart_categories = [
-                "plant",
-                "department",
-                "product_type",
-                "primary_fuel"
-            ]
+            st.subheader("Monthly Emissions Trends")
 
-            available_charts = [
-                column
-                for column in chart_categories
-                if column in results.columns
-            ]
+            if "date" in results.columns:
 
-            for i in range(0, len(available_charts), 2):
+                plant_options = ["All Plants"]
 
-                chart_columns = st.columns(2)
-
-                for j, category in enumerate(
-                    available_charts[i:i + 2]
-                ):
-
-                    category_data = (
-                        results.groupby(
-                            category,
-                            dropna=False
-                        )[emission_column]
-                        .sum()
-                        .sort_values(ascending=False)
+                if "plant" in results.columns:
+                    plant_options += sorted(
+                        results["plant"]
+                        .dropna()
+                        .astype(str)
+                        .unique()
+                        .tolist()
                     )
 
-                    with chart_columns[j]:
+                selected_plant = st.selectbox(
+                    "Filter Monthly Analysis by Plant",
+                    plant_options
+                )
 
-                        st.write(
-                            f"Emissions by "
-                            f"{category.replace('_', ' ').title()}"
+                try:
+
+                    if selected_plant == "All Plants":
+                        monthly_data = get_monthly_emissions(
+                            results
+                        )
+                    else:
+                        monthly_data = get_monthly_emissions(
+                            results,
+                            plant=selected_plant
                         )
 
-                        st.bar_chart(
-                            category_data,
-                            horizontal=True
-                        )
+                    monthly_fig = create_line_chart(
+                        monthly_data,
+                        title=f"Monthly Emissions - {selected_plant}"
+                    )
 
-            st.divider()
+                    st.plotly_chart(
+                        monthly_fig,
+                        use_container_width=True
+                    )
+
+                    st.subheader("Monthly Emissions Data")
+
+                    st.dataframe(
+                        monthly_data,
+                        use_container_width=True
+                    )
+
+                except ValueError as error:
+
+                    st.info(str(error))
+
+            else:
+
+                st.info(
+                    "Monthly analysis requires a date column."
+                )
+
 
             # Highest emitting records
             st.subheader("Highest Emitting Records")
@@ -973,10 +1051,118 @@ elif page == "Emissions Prediction":
 # 9. AI ASSISTANT
 # ==================================================
 
+
 elif page == "AI Assistant":
 
-    st.header("AI Assistant")
+    st.header("CO2 Intelligence Assistant")
 
-    st.info(
-        "RAG and AI agent integration will come later."
+    st.caption(
+        "Ask questions about emissions in your currently uploaded dataset."
     )
+
+    # Initialize chat history for this session
+    if "analysis_chat_history" not in st.session_state:
+        st.session_state.analysis_chat_history = []
+
+    # Initialize the analysis agent once per session
+    if "data_analysis_agent" not in st.session_state:
+        st.session_state.data_analysis_agent = DataAnalysisAgent()
+
+    def display_analysis_result(result):
+
+        if result["summary"] is not None:
+            st.subheader("Overall Emissions Summary")
+            st.json(result["summary"])
+
+        if result["data"] is not None:
+            st.subheader("Analysis Results")
+            st.dataframe(
+                result["data"],
+                use_container_width=True
+            )
+
+        if result["figure"] is not None:
+            st.subheader("Visualization")
+            st.plotly_chart(
+                result["figure"],
+                use_container_width=True
+            )
+
+    # Display previous conversation
+    for message in st.session_state.analysis_chat_history:
+
+        with st.chat_message(message["role"]):
+
+            if message["role"] == "user":
+                st.markdown(message["content"])
+
+            else:
+                if message.get("error"):
+                    st.error(message["error"])
+
+                if message.get("result"):
+                    display_analysis_result(message["result"])
+
+    # Chat input
+    user_question = st.chat_input(
+        "Ask something about your emissions data..."
+    )
+
+    if user_question:
+
+        # Display and save the user's question
+        st.session_state.analysis_chat_history.append({
+            "role": "user",
+            "content": user_question
+        })
+
+        with st.chat_message("user"):
+            st.markdown(user_question)
+
+        with st.chat_message("assistant"):
+
+            # Use only the current session's prediction results
+            current_data = st.session_state.get("prediction_results")
+
+            if current_data is None or current_data.empty:
+
+                error_message = (
+                    "Please upload a dataset, clean it, and run "
+                    "emissions prediction before asking analytical questions."
+                )
+
+                st.warning(error_message)
+
+                st.session_state.analysis_chat_history.append({
+                    "role": "assistant",
+                    "error": error_message
+                })
+
+            else:
+
+                try:
+                    with st.spinner("Analyzing your emissions data..."):
+
+                        result = st.session_state.data_analysis_agent.analyze(
+                            current_data.copy(),
+                            user_question
+                        )
+
+                    display_analysis_result(result)
+
+                    st.session_state.analysis_chat_history.append({
+                        "role": "assistant",
+                        "result": result
+                    })
+
+                except Exception as e:
+
+                    error_message = f"Unable to complete analysis: {str(e)}"
+
+                    st.error(error_message)
+
+                    st.session_state.analysis_chat_history.append({
+                        "role": "assistant",
+                        "error": error_message
+                    })
+
