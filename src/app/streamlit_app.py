@@ -1,10 +1,30 @@
 
+# ==========================================
+# 1. PROJECT ROOT CONFIGURATION
+# ==========================================
+
 import sys
 from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+if str(PROJECT_ROOT) not in sys.path:
+    sys.path.insert(0, str(PROJECT_ROOT))
+
+
+# ==========================================
+# 2. LIBRARY IMPORTS
+# ==========================================
 
 import streamlit as st
 import pandas as pd
 import numpy as np
+
+
+# ==========================================
+# 3. PROJECT IMPORTS
+# ==========================================
+
 from src.services.evaluation_service import evaluate_predictions
 from src.agents.data_analysis_agent import DataAnalysisAgent
 
